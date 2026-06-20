@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0c12">
+<title>My Jukebox</title>
+<style>
+  :root{
+    --bg:#0b0c12; --bg2:#13151f; --panel:#1a1d2b; --panel2:#222637;
+    --txt:#eef1fb; --sub:#9aa0bd; --accent:#ff5a8a; --accent2:#5ad1ff;
+    --gold:#ffcb6b; --line:#2a2f44; --radius:18px;
+    --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%;}
+  body{
+    background:radial-gradient(1200px 800px at 50% -10%, #1c2036 0%, var(--bg) 60%);
+    color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+    overflow:hidden; user-select:none; -webkit-user-select:none;
+  }
+  #app{display:flex; flex-direction:column; height:100%;
+    padding:var(--safe-t) 0 var(--safe-b);}
+
+  /* ---- Header ---- */
+  header{display:flex; align-items:center; gap:12px; padding:14px 20px 6px;}
+  .logo{font-weight:800; font-size:22px; letter-spacing:.5px;
+    background:linear-gradient(90deg,var(--accent),var(--gold),var(--accent2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .logo .ico{filter:none; -webkit-text-fill-color:initial; margin-right:6px;}
+  header .spacer{flex:1;}
+  .hbtn{background:var(--panel); border:1px solid var(--line); color:var(--txt);
+    border-radius:12px; padding:10px 14px; font-size:15px; font-weight:600;
+    cursor:pointer; display:flex; align-items:center; gap:6px;}
+  .hbtn:active{transform:scale(.96); background:var(--panel2);}
+
+  /* ---- Main split ---- */
+  main{flex:1; display:flex; min-height:0; gap:16px; padding:8px 20px 14px;}
+  @media (max-width:820px){ main{flex-direction:column; padding:8px 12px 12px;} }
+
+  /* ---- Player ---- */
+  .stage{flex:1.25; display:flex; flex-direction:column; min-width:0; min-height:0;}
+  .screen{position:relative; width:100%; aspect-ratio:16/9; background:#000;
+    border-radius:var(--radius); overflow:hidden; border:1px solid var(--line);
+    box-shadow:0 20px 60px rgba(0,0,0,.5);}
+  .screen iframe{position:absolute; inset:0; width:100%; height:100%; border:0;}
+  .screen .placeholder{position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px; color:var(--sub); text-align:center; padding:20px;}
+  .screen .placeholder .big{font-size:56px;}
+  .errbox{position:absolute; inset:0; display:none; flex-direction:column; z-index:3;
+    align-items:center; justify-content:center; gap:14px; text-align:center; padding:24px;
+    background:rgba(10,11,18,.94); color:var(--txt);}
+  .errbox .big{font-size:48px;}
+  .errbox .emsg{color:var(--sub); font-size:15px; line-height:1.7;}
+  .errbox .ytlink{display:inline-block; background:#ff0000; color:#fff; text-decoration:none;
+    font-weight:800; padding:12px 22px; border-radius:30px; font-size:15px;}
+  .errbox .ytlink:active{transform:scale(.95);}
+  .errbox .eskip{color:var(--sub); font-size:13px; min-height:18px;}
+  .nowtitle{margin:14px 4px 8px; font-size:19px; font-weight:700; line-height:1.35;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .nowtitle.empty{color:var(--sub); font-weight:600;}
+
+  /* ---- Transport ---- */
+  .transport{display:flex; align-items:center; justify-content:center; gap:10px; margin-top:auto; padding-top:6px;}
+  .tbtn{background:var(--panel); border:1px solid var(--line); color:var(--txt);
+    border-radius:50%; width:58px; height:58px; font-size:24px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;}
+  .tbtn:active{transform:scale(.92);}
+  .tbtn.play{width:78px; height:78px; font-size:32px;
+    background:linear-gradient(135deg,var(--accent),#ff8f6b); border:none; color:#fff;
+    box-shadow:0 10px 30px rgba(255,90,138,.4);}
+  .tbtn.mode{width:52px; height:52px; font-size:20px;}
+  .tbtn.mode.active{border-color:var(--accent2); color:var(--accent2); box-shadow:0 0 0 2px rgba(90,209,255,.25) inset;}
+  .tbtn.mode .badge{position:absolute; font-size:10px; font-weight:800; transform:translate(14px,12px);}
+  .tbtn .wrap{position:relative; display:flex; align-items:center; justify-content:center;}
+
+  /* ---- Library ---- */
+  .library{flex:1; display:flex; flex-direction:column; min-width:0; min-height:0;
+    background:rgba(255,255,255,.02); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
+  .libhead{display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line);}
+  .libhead .title{font-weight:700; font-size:16px;}
+  .libhead .count{color:var(--sub); font-size:13px;}
+  .libhead .spacer{flex:1;}
+  .addbtn{background:linear-gradient(135deg,var(--accent2),#7af0c8); color:#04212b;
+    border:none; border-radius:12px; padding:10px 16px; font-weight:800; font-size:15px; cursor:pointer;}
+  .addbtn:active{transform:scale(.95);}
+  .grid{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+    gap:14px; padding:16px; align-content:start;}
+  .card{position:relative; cursor:pointer; border-radius:14px; overflow:hidden;
+    background:var(--panel); border:1px solid var(--line); transition:transform .12s;}
+  .card:active{transform:scale(.96);}
+  .card.playing{border-color:var(--accent); box-shadow:0 0 0 2px var(--accent), 0 8px 24px rgba(255,90,138,.35);}
+  .card .thumb{width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#000;}
+  .card .meta{padding:9px 10px 10px;}
+  .card .name{font-size:13px; font-weight:600; line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:34px;}
+  .card .nowbadge{position:absolute; top:8px; left:8px; background:var(--accent); color:#fff;
+    font-size:11px; font-weight:800; padding:3px 8px; border-radius:20px; display:none; align-items:center; gap:4px;}
+  .card.playing .nowbadge{display:flex;}
+  .card .del{position:absolute; top:6px; right:6px; width:30px; height:30px; border-radius:50%;
+    background:rgba(0,0,0,.55); color:#fff; border:none; font-size:15px; cursor:pointer;
+    display:none; align-items:center; justify-content:center; backdrop-filter:blur(4px);}
+  .card:hover .del, .card.editing .del{display:flex;}
+  .empty-lib{grid-column:1/-1; text-align:center; color:var(--sub); padding:60px 20px; line-height:1.8;}
+  .empty-lib .big{font-size:48px; margin-bottom:8px;}
+
+  /* equalizer animation on playing badge */
+  .eq{display:inline-flex; gap:2px; align-items:flex-end; height:12px;}
+  .eq i{width:3px; background:#fff; border-radius:2px; animation:eq .9s ease-in-out infinite;}
+  .eq i:nth-child(2){animation-delay:.2s;} .eq i:nth-child(3){animation-delay:.4s;}
+  @keyframes eq{0%,100%{height:4px;}50%{height:12px;}}
+
+  /* ---- Modal ---- */
+  .overlay{position:fixed; inset:0; background:rgba(4,5,10,.7); backdrop-filter:blur(6px);
+    display:none; align-items:center; justify-content:center; padding:20px; z-index:50;}
+  .overlay.show{display:flex;}
+  .modal{width:100%; max-width:460px; background:var(--bg2); border:1px solid var(--line);
+    border-radius:20px; padding:22px; box-shadow:0 30px 80px rgba(0,0,0,.6);}
+  .modal h2{margin:0 0 4px; font-size:19px;}
+  .modal p.hint{margin:0 0 16px; color:var(--sub); font-size:13px; line-height:1.6;}
+  .field{margin-bottom:14px;}
+  .field label{display:block; font-size:13px; color:var(--sub); margin-bottom:6px; font-weight:600;}
+  .field input{width:100%; background:var(--panel); border:1px solid var(--line); color:var(--txt);
+    border-radius:12px; padding:13px 14px; font-size:16px;}
+  .field input:focus{outline:none; border-color:var(--accent2);}
+  .preview{display:none; gap:12px; align-items:center; background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; padding:10px; margin-bottom:14px;}
+  .preview img{width:96px; aspect-ratio:16/9; object-fit:cover; border-radius:8px; background:#000;}
+  .preview .pv-title{font-size:13px; font-weight:600; line-height:1.4;}
+  .modal .actions{display:flex; gap:10px; margin-top:6px;}
+  .modal .actions button{flex:1; border-radius:12px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; border:1px solid var(--line);}
+  .btn-cancel{background:var(--panel); color:var(--txt);}
+  .btn-ok{background:linear-gradient(135deg,var(--accent),#ff8f6b); color:#fff; border:none;}
+  .btn-ok:disabled{opacity:.4;}
+  .menu-row{display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;}
+  .menu-row button{flex:1; min-width:120px; background:var(--panel); border:1px solid var(--line);
+    color:var(--txt); border-radius:12px; padding:13px; font-size:14px; font-weight:600; cursor:pointer;}
+  .toast{position:fixed; bottom:calc(24px + var(--safe-b)); left:50%; transform:translateX(-50%);
+    background:#000; color:#fff; padding:12px 20px; border-radius:30px; font-size:14px; font-weight:600;
+    opacity:0; pointer-events:none; transition:opacity .25s; z-index:60; border:1px solid var(--line);}
+  .toast.show{opacity:1;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo"><span class="ico">🎵</span>My Jukebox</div>
+    <div class="spacer"></div>
+    <button class="hbtn" id="menuBtn">⚙️ <span class="lbl">メニュー</span></button>
+  </header>
+
+  <main>
+    <!-- Player -->
+    <section class="stage">
+      <div class="screen" id="screen">
+        <div class="placeholder" id="placeholder">
+          <div class="big">🎶</div>
+          <div>下のジャケットをタップして再生<br>右上の「＋追加」から曲を増やせます</div>
+        </div>
+        <div id="player"></div>
+        <div class="errbox" id="errBox"></div>
+      </div>
+      <div class="nowtitle empty" id="nowTitle">再生する曲を選んでください</div>
+      <div class="transport">
+        <button class="tbtn mode" id="shuffleBtn" title="シャッフル"><div class="wrap">🔀</div></button>
+        <button class="tbtn" id="prevBtn" title="前へ">⏮</button>
+        <button class="tbtn play" id="playBtn" title="再生/停止">▶</button>
+        <button class="tbtn" id="nextBtn" title="次へ">⏭</button>
+        <button class="tbtn mode" id="repeatBtn" title="リピート"><div class="wrap"><span id="repeatIcon">🔁</span></div></button>
+      </div>
+    </section>
+
+    <!-- Library -->
+    <section class="library">
+      <div class="libhead">
+        <div class="title">マイ曲</div>
+        <div class="count" id="count">0曲</div>
+        <div class="spacer"></div>
+        <button class="addbtn" id="addBtn">＋ 追加</button>
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+  </main>
+</div>
+
+<!-- Add modal -->
+<div class="overlay" id="addOverlay">
+  <div class="modal">
+    <h2>曲を追加</h2>
+    <p class="hint">YouTubeのURLを貼り付けてください。<br>（共有 → リンクをコピー、または再生画面のURL）</p>
+    <div class="field">
+      <label>YouTube URL</label>
+      <input type="text" id="urlInput" inputmode="url" autocomplete="off"
+        placeholder="https://youtu.be/...">
+    </div>
+    <div class="preview" id="preview">
+      <img id="pvImg" alt="">
+      <div class="pv-title" id="pvTitle">読み込み中…</div>
+    </div>
+    <div class="field">
+      <label>曲名（自動取得・編集可）</label>
+      <input type="text" id="titleInput" autocomplete="off" placeholder="曲名">
+    </div>
+    <div class="actions">
+      <button class="btn-cancel" id="addCancel">キャンセル</button>
+      <button class="btn-ok" id="addOk" disabled>追加する</button>
+    </div>
+  </div>
+</div>
+
+<!-- Menu modal -->
+<div class="overlay" id="menuOverlay">
+  <div class="modal">
+    <h2>メニュー</h2>
+    <p class="hint">ライブラリは端末に保存されます。バックアップやiPadへの移行に書き出し/読み込みを使えます。</p>
+    <div class="menu-row">
+      <button id="editModeBtn">🗑 削除モード切替</button>
+      <button id="exportBtn">⬇️ 書き出し（バックアップ）</button>
+      <button id="importBtn">⬆️ 読み込み</button>
+      <button id="sortBtn">↕️ 名前順に並べ替え</button>
+    </div>
+    <div class="actions" style="margin-top:16px;">
+      <button class="btn-cancel" id="menuClose">閉じる</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json" style="display:none;">
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ State ============ */
+const STORE_KEY = 'jukebox.library.v1';
+const PREF_KEY  = 'jukebox.prefs.v1';
+let library = load(STORE_KEY, []);
+let prefs   = load(PREF_KEY, {shuffle:false, repeat:'all'}); // repeat: 'off'|'all'|'one'
+let player = null, ytReady = false, currentId = null, isPlaying = false;
+let editMode = false;
+let shuffleBag = [];
+
+function load(k, def){ try{ return JSON.parse(localStorage.getItem(k)) ?? def; }catch(e){ return def; } }
+function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(library)); localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); }
+
+/* ============ YouTube URL parse ============ */
+function parseVideoId(url){
+  if(!url) return null;
+  url = url.trim();
+  // bare 11-char id
+  if(/^[\w-]{11}$/.test(url)) return url;
+  let m;
+  m = url.match(/(?:youtu\.be\/)([\w-]{11})/);          if(m) return m[1];
+  m = url.match(/[?&]v=([\w-]{11})/);                    if(m) return m[1];
+  m = url.match(/(?:embed\/|shorts\/|v\/|live\/)([\w-]{11})/); if(m) return m[1];
+  return null;
+}
+function thumb(id){ return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`; }
+
+async function fetchTitle(id){
+  try{
+    const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`);
+    if(r.ok){ const j = await r.json(); return j.title || ''; }
+  }catch(e){}
+  return '';
+}
+
+/* ============ Render library ============ */
+const grid = document.getElementById('grid');
+const countEl = document.getElementById('count');
+function render(){
+  countEl.textContent = library.length + '曲';
+  if(library.length === 0){
+    grid.innerHTML = `<div class="empty-lib"><div class="big">📭</div>
+      まだ曲がありません<br>右上の「＋追加」からお気に入りを登録しましょう</div>`;
+    return;
+  }
+  grid.innerHTML = '';
+  library.forEach(song=>{
+    const card = document.createElement('div');
+    card.className = 'card' + (song.id===currentId?' playing':'') + (editMode?' editing':'');
+    card.innerHTML = `
+      <div class="nowbadge"><span class="eq"><i></i><i></i><i></i></span>再生中</div>
+      <button class="del" data-del="${song.id}" title="削除">✕</button>
+      <img class="thumb" src="${thumb(song.id)}" loading="lazy" alt=""
+           onerror="this.src='https://i.ytimg.com/vi/${song.id}/default.jpg'">
+      <div class="meta"><div class="name">${escapeHtml(song.title || song.id)}</div></div>`;
+    card.addEventListener('click', (e)=>{
+      if(e.target.closest('[data-del]')) return;
+      play(song.id);
+    });
+    grid.appendChild(card);
+  });
+  grid.querySelectorAll('[data-del]').forEach(b=>{
+    b.addEventListener('click', ()=> removeSong(b.dataset.del));
+  });
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+/* ============ Playback ============ */
+const isFileProtocol = location.protocol === 'file:';
+function onYouTubeIframeAPIReady(){
+  const pv = { rel:0, modestbranding:1, playsinline:1, controls:1 };
+  // YouTube requires a valid http(s) origin. Passing it avoids "Error 153"
+  // when the page is served from a normal origin. (file:// can't be fixed here.)
+  if(!isFileProtocol && location.origin && location.origin !== 'null'){
+    pv.origin = location.origin;
+  }
+  player = new YT.Player('player', {
+    width:'100%', height:'100%',
+    host: 'https://www.youtube.com',
+    playerVars: pv,
+    events:{
+      onReady:()=>{ ytReady=true; },
+      onStateChange:onState,
+      onError:onPlayerError
+    }
+  });
+}
+window.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
+
+/* Error codes: 2=bad id, 5=html5, 100=not found/private,
+   101/150=embedding disabled by owner, 153=config/origin error */
+let errTimer = null;
+function onPlayerError(e){
+  const song = library.find(s=>s.id===currentId);
+  const errBox = document.getElementById('errBox');
+  const watchUrl = currentId ? `https://www.youtube.com/watch?v=${currentId}` : '#';
+  let msg;
+  if(isFileProtocol){
+    msg = 'ファイルを直接開くと再生できません（YouTubeの仕様）。<br>サーバー/GitHub Pages 経由で開いてください。';
+  } else if(e.data===101 || e.data===150){
+    msg = 'この曲は埋め込み再生が許可されていません。<br>YouTubeアプリ/サイトでお楽しみください。';
+  } else if(e.data===100){
+    msg = '動画が見つからない、または非公開です。';
+  } else {
+    msg = `再生できませんでした（コード ${e.data}）。`;
+  }
+  errBox.innerHTML = `<div class="big">⚠️</div><div class="emsg">${msg}</div>
+    <a class="ytlink" href="${watchUrl}" target="_blank" rel="noopener">▶ YouTubeで開く</a>
+    <div class="eskip" id="eskip"></div>`;
+  errBox.style.display = 'flex';
+  // auto-advance to next song so the jukebox keeps flowing (unless file://)
+  clearTimeout(errTimer);
+  if(!isFileProtocol && library.length > 1){
+    let n = 5;
+    const tick = ()=>{ const s=document.getElementById('eskip'); if(s) s.textContent = `${n}秒後に次の曲へ…`;
+      if(n<=0){ hideErr(); nextSong(true); return; } n--; errTimer=setTimeout(tick,1000); };
+    tick();
+  }
+}
+function hideErr(){ document.getElementById('errBox').style.display='none'; clearTimeout(errTimer); }
+
+function onState(e){
+  if(e.data === YT.PlayerState.ENDED){ handleEnded(); }
+  isPlaying = (e.data === YT.PlayerState.PLAYING);
+  updatePlayBtn();
+}
+
+function play(id){
+  const song = library.find(s=>s.id===id);
+  if(!song) return;
+  currentId = id;
+  hideErr();
+  document.getElementById('placeholder').style.display='none';
+  if(ytReady && player && player.loadVideoById){
+    player.loadVideoById(id);
+  }
+  const nt = document.getElementById('nowTitle');
+  nt.textContent = song.title || id; nt.classList.remove('empty');
+  render();
+}
+
+function currentIndex(){ return library.findIndex(s=>s.id===currentId); }
+
+function nextSong(auto=false){
+  if(library.length===0) return;
+  if(prefs.shuffle){ playShuffle(); return; }
+  let i = currentIndex();
+  if(i === -1){ play(library[0].id); return; }
+  if(i === library.length-1){
+    if(prefs.repeat==='all' || !auto){ play(library[0].id); }
+    // repeat off & auto -> stop
+  } else { play(library[i+1].id); }
+}
+function prevSong(){
+  if(library.length===0) return;
+  // if >3s in, restart current
+  if(ytReady && player.getCurrentTime && player.getCurrentTime() > 3){ player.seekTo(0); return; }
+  let i = currentIndex();
+  if(i<=0){ play(library[library.length-1].id); }
+  else play(library[i-1].id);
+}
+function playShuffle(){
+  if(shuffleBag.length===0){
+    shuffleBag = library.map(s=>s.id).filter(id=>id!==currentId);
+    for(let i=shuffleBag.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [shuffleBag[i],shuffleBag[j]]=[shuffleBag[j],shuffleBag[i]]; }
+  }
+  const id = shuffleBag.shift() || currentId;
+  play(id);
+}
+function handleEnded(){
+  if(prefs.repeat==='one'){ player.seekTo(0); player.playVideo(); return; }
+  nextSong(true);
+}
+
+function togglePlay(){
+  if(!ytReady || !player.getPlayerState) return;
+  if(currentId===null){ if(library.length) play(library[0].id); return; }
+  const st = player.getPlayerState();
+  if(st === YT.PlayerState.PLAYING){ player.pauseVideo(); }
+  else { player.playVideo(); }
+}
+function updatePlayBtn(){ document.getElementById('playBtn').textContent = isPlaying ? '⏸' : '▶'; }
+
+/* ============ Add / Remove ============ */
+function removeSong(id){
+  const song = library.find(s=>s.id===id);
+  if(!confirm(`「${song?song.title:''}」を削除しますか？`)) return;
+  library = library.filter(s=>s.id!==id);
+  if(currentId===id) currentId=null;
+  shuffleBag = [];
+  save(); render();
+  toast('削除しました');
+}
+
+const addOverlay = document.getElementById('addOverlay');
+const urlInput = document.getElementById('urlInput');
+const titleInput = document.getElementById('titleInput');
+const addOk = document.getElementById('addOk');
+const preview = document.getElementById('preview');
+const pvImg = document.getElementById('pvImg');
+const pvTitle = document.getElementById('pvTitle');
+let pendingId = null, titleAutoFilled = false;
+
+function openAdd(){ addOverlay.classList.add('show'); urlInput.value=''; titleInput.value='';
+  pendingId=null; titleAutoFilled=false; preview.style.display='none'; addOk.disabled=true;
+  setTimeout(()=>urlInput.focus(), 100); }
+function closeAdd(){ addOverlay.classList.remove('show'); }
+
+let titleTimer=null;
+urlInput.addEventListener('input', ()=>{
+  const id = parseVideoId(urlInput.value);
+  if(id){
+    pendingId = id;
+    pvImg.src = thumb(id);
+    preview.style.display='flex';
+    pvTitle.textContent = '読み込み中…';
+    addOk.disabled = false;
+    clearTimeout(titleTimer);
+    titleTimer = setTimeout(async()=>{
+      const t = await fetchTitle(id);
+      pvTitle.textContent = t || '(タイトル取得できず — 手入力してください)';
+      if(t && (titleInput.value==='' || titleAutoFilled)){ titleInput.value = t; titleAutoFilled=true; }
+    }, 250);
+  } else {
+    pendingId=null; preview.style.display='none'; addOk.disabled=true;
+  }
+});
+titleInput.addEventListener('input', ()=>{ titleAutoFilled=false; });
+
+addOk.addEventListener('click', ()=>{
+  if(!pendingId) return;
+  if(library.some(s=>s.id===pendingId)){ toast('もう追加済みです'); closeAdd(); return; }
+  library.push({ id:pendingId, title:(titleInput.value.trim()||pendingId), added:Date.now() });
+  shuffleBag = [];
+  save(); render(); closeAdd();
+  toast('追加しました 🎵');
+});
+
+/* ============ Mode buttons ============ */
+const shuffleBtn = document.getElementById('shuffleBtn');
+const repeatBtn = document.getElementById('repeatBtn');
+const repeatIcon = document.getElementById('repeatIcon');
+function syncModes(){
+  shuffleBtn.classList.toggle('active', prefs.shuffle);
+  repeatBtn.classList.toggle('active', prefs.repeat!=='off');
+  repeatIcon.textContent = prefs.repeat==='one' ? '🔂' : '🔁';
+}
+shuffleBtn.addEventListener('click', ()=>{ prefs.shuffle=!prefs.shuffle; shuffleBag=[]; save(); syncModes();
+  toast(prefs.shuffle?'シャッフル ON':'シャッフル OFF'); });
+repeatBtn.addEventListener('click', ()=>{
+  prefs.repeat = prefs.repeat==='off' ? 'all' : prefs.repeat==='all' ? 'one' : 'off';
+  save(); syncModes();
+  toast({off:'リピート OFF', all:'全曲リピート', one:'1曲リピート'}[prefs.repeat]);
+});
+
+/* ============ Menu ============ */
+const menuOverlay = document.getElementById('menuOverlay');
+document.getElementById('menuBtn').addEventListener('click', ()=>menuOverlay.classList.add('show'));
+document.getElementById('menuClose').addEventListener('click', ()=>menuOverlay.classList.remove('show'));
+document.getElementById('editModeBtn').addEventListener('click', ()=>{
+  editMode=!editMode; render(); menuOverlay.classList.remove('show');
+  toast(editMode?'削除モード ON（✕で削除）':'削除モード OFF');
+});
+document.getElementById('sortBtn').addEventListener('click', ()=>{
+  library.sort((a,b)=> (a.title||'').localeCompare(b.title||'','ja'));
+  save(); render(); menuOverlay.classList.remove('show'); toast('名前順に並べ替えました');
+});
+document.getElementById('exportBtn').addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(library,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `jukebox-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+  toast('バックアップを書き出しました');
+});
+const importFile = document.getElementById('importFile');
+document.getElementById('importBtn').addEventListener('click', ()=>importFile.click());
+importFile.addEventListener('change', async()=>{
+  const f = importFile.files[0]; if(!f) return;
+  try{
+    const arr = JSON.parse(await f.text());
+    if(!Array.isArray(arr)) throw 0;
+    let added=0;
+    arr.forEach(s=>{ if(s && s.id && !library.some(x=>x.id===s.id)){ library.push({id:s.id,title:s.title||s.id,added:s.added||Date.now()}); added++; } });
+    save(); render(); menuOverlay.classList.remove('show');
+    toast(`${added}曲を読み込みました`);
+  }catch(e){ toast('読み込めませんでした'); }
+  importFile.value='';
+});
+
+/* ============ Wire transport ============ */
+document.getElementById('playBtn').addEventListener('click', togglePlay);
+document.getElementById('nextBtn').addEventListener('click', ()=>nextSong(false));
+document.getElementById('prevBtn').addEventListener('click', prevSong);
+document.getElementById('addBtn').addEventListener('click', openAdd);
+document.getElementById('addCancel').addEventListener('click', closeAdd);
+addOverlay.addEventListener('click', e=>{ if(e.target===addOverlay) closeAdd(); });
+menuOverlay.addEventListener('click', e=>{ if(e.target===menuOverlay) menuOverlay.classList.remove('show'); });
+
+/* ============ Toast ============ */
+let toastTimer=null;
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1800); }
+
+/* ============ Init ============ */
+syncModes(); render();
+const tag = document.createElement('script');
+tag.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(tag);
+</script>
+</body>
+</html>
