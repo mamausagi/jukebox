@@ -153,6 +153,39 @@
     background:#000; color:#fff; padding:12px 20px; border-radius:30px; font-size:14px; font-weight:600;
     opacity:0; pointer-events:none; transition:opacity .25s; z-index:60; border:1px solid var(--line);}
   .toast.show{opacity:1;}
+
+  /* ---- Genre tabs ---- */
+  .tabs{display:flex; gap:8px; overflow-x:auto; padding:12px 16px; border-bottom:1px solid var(--line);
+    -webkit-overflow-scrolling:touch; scrollbar-width:none;}
+  .tabs::-webkit-scrollbar{display:none;}
+  .tab{flex:0 0 auto; background:var(--panel); border:1px solid var(--line); color:var(--sub);
+    border-radius:22px; padding:9px 16px; font-size:14px; font-weight:700; cursor:pointer; white-space:nowrap;}
+  .tab:active{transform:scale(.95);}
+  .tab.active{background:linear-gradient(135deg,var(--accent),#ff8f6b); color:#fff; border-color:transparent;}
+  .tab .n{opacity:.65; font-weight:600; margin-left:5px; font-size:12px;}
+
+  /* ---- Card genre + edit ---- */
+  .card .edit{position:absolute; top:6px; right:6px; width:34px; height:34px; border-radius:50%;
+    background:rgba(0,0,0,.5); color:#fff; border:none; font-size:18px; line-height:1; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px);}
+  .card .edit:active{transform:scale(.9); background:rgba(0,0,0,.75);}
+  .card .gtag{display:inline-block; margin-top:7px; font-size:11px; font-weight:700; color:var(--accent2);
+    background:rgba(90,209,255,.12); border:1px solid rgba(90,209,255,.3); padding:2px 9px; border-radius:11px;
+    max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+
+  /* ---- Genre picker (chips) ---- */
+  .gchips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;}
+  .gchip{background:var(--panel); border:1px solid var(--line); color:var(--txt);
+    border-radius:20px; padding:9px 15px; font-size:14px; font-weight:600; cursor:pointer;}
+  .gchip:active{transform:scale(.95);}
+  .gchip.active{background:var(--accent2); color:#04212b; border-color:transparent;}
+  .gchip.add{border-style:dashed; color:var(--sub);}
+  .gnew{display:none; gap:8px; margin-bottom:10px;}
+  .gnew input{flex:1; background:var(--panel); border:1px solid var(--line); color:var(--txt);
+    border-radius:12px; padding:11px 13px; font-size:15px;}
+  .gnew input:focus{outline:none; border-color:var(--accent2);}
+  .gnew button{background:var(--accent2); color:#04212b; border:none; border-radius:12px; padding:0 16px; font-weight:800; cursor:pointer;}
+  .btn-danger{background:rgba(255,90,138,.14); color:var(--accent); border:1px solid rgba(255,90,138,.4);}
 </style>
 </head>
 <body>
@@ -192,6 +225,7 @@
         <div class="spacer"></div>
         <button class="addbtn" id="addBtn">＋ 追加</button>
       </div>
+      <div class="tabs" id="tabs"></div>
       <div class="grid" id="grid"></div>
     </section>
   </main>
@@ -215,6 +249,14 @@
       <label>曲名（自動取得・編集可）</label>
       <input type="text" id="titleInput" autocomplete="off" placeholder="曲名">
     </div>
+    <div class="field">
+      <label>ジャンル</label>
+      <div class="gchips" id="addGChips"></div>
+      <div class="gnew" id="addGNew">
+        <input type="text" id="addGInput" placeholder="新しいジャンル名" autocomplete="off">
+        <button id="addGAdd">追加</button>
+      </div>
+    </div>
     <div class="actions">
       <button class="btn-cancel" id="addCancel">キャンセル</button>
       <button class="btn-ok" id="addOk" disabled>追加する</button>
@@ -228,7 +270,6 @@
     <h2>メニュー</h2>
     <p class="hint">ライブラリは端末に保存されます。バックアップやiPadへの移行に書き出し/読み込みを使えます。</p>
     <div class="menu-row">
-      <button id="editModeBtn">🗑 削除モード切替</button>
       <button id="exportBtn">⬇️ 書き出し（バックアップ）</button>
       <button id="importBtn">⬆️ 読み込み</button>
       <button id="sortBtn">↕️ 名前順に並べ替え</button>
@@ -240,20 +281,60 @@
   </div>
 </div>
 
+<!-- Edit song sheet -->
+<div class="overlay" id="editOverlay">
+  <div class="modal">
+    <h2>曲を編集</h2>
+    <div class="preview" id="editPreview" style="display:flex;">
+      <img id="editImg" alt="">
+      <div class="pv-title" id="editVid"></div>
+    </div>
+    <div class="field">
+      <label>曲名</label>
+      <input type="text" id="editTitle" autocomplete="off" placeholder="曲名">
+    </div>
+    <div class="field">
+      <label>ジャンル</label>
+      <div class="gchips" id="editGChips"></div>
+      <div class="gnew" id="editGNew">
+        <input type="text" id="editGInput" placeholder="新しいジャンル名" autocomplete="off">
+        <button id="editGAdd">追加</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn-danger" id="editDelete">🗑 削除</button>
+      <button class="btn-ok" id="editSave">保存</button>
+    </div>
+    <div class="actions" style="margin-top:10px;">
+      <button class="btn-cancel" id="editCancel">閉じる</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
 /* ============ State ============ */
 const STORE_KEY = 'jukebox.library.v1';
 const PREF_KEY  = 'jukebox.prefs.v1';
+const DEFAULT_GENRE = '未分類';
+const ALL = 'すべて';
 let library = load(STORE_KEY, []);
 let prefs   = load(PREF_KEY, {shuffle:false, repeat:'all'}); // repeat: 'off'|'all'|'one'
 let player = null, ytReady = false, currentId = null, isPlaying = false;
-let editMode = false;
+let activeGenre = ALL;
 let shuffleBag = [];
+
+// migrate: every song must have a genre
+library.forEach(s=>{ if(!s.genre) s.genre = DEFAULT_GENRE; });
 
 function load(k, def){ try{ return JSON.parse(localStorage.getItem(k)) ?? def; }catch(e){ return def; } }
 function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(library)); localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); }
+
+// genres present in library, in first-seen order
+function uniqueGenres(){ const seen=[]; library.forEach(s=>{ const g=s.genre||DEFAULT_GENRE; if(!seen.includes(g)) seen.push(g); }); return seen; }
+// the playback queue = songs in the active genre (or all)
+function queue(){ return activeGenre===ALL ? library.slice() : library.filter(s=>(s.genre||DEFAULT_GENRE)===activeGenre); }
 
 /* ============ YouTube URL parse ============ */
 function parseVideoId(url){
@@ -279,32 +360,62 @@ async function fetchTitle(id){
 
 /* ============ Render library ============ */
 const grid = document.getElementById('grid');
+const tabsEl = document.getElementById('tabs');
 const countEl = document.getElementById('count');
+
+function renderTabs(){
+  const genres = uniqueGenres();
+  // hide tab bar entirely until there's more than one genre to choose from
+  if(library.length===0 || genres.length<=1){ tabsEl.style.display='none'; activeGenre=ALL; return; }
+  tabsEl.style.display='flex';
+  const tabs = [ALL, ...genres];
+  if(!tabs.includes(activeGenre)) activeGenre = ALL;
+  tabsEl.innerHTML='';
+  tabs.forEach(g=>{
+    const n = g===ALL ? library.length : library.filter(s=>(s.genre||DEFAULT_GENRE)===g).length;
+    const b = document.createElement('button');
+    b.className = 'tab' + (g===activeGenre?' active':'');
+    b.innerHTML = `${escapeHtml(g)}<span class="n">${n}</span>`;
+    b.addEventListener('click', ()=>{ activeGenre=g; shuffleBag=[]; render(); });
+    tabsEl.appendChild(b);
+  });
+}
+
 function render(){
   countEl.textContent = library.length + '曲';
+  renderTabs();
   if(library.length === 0){
     grid.innerHTML = `<div class="empty-lib"><div class="big">📭</div>
       まだ曲がありません<br>右上の「＋追加」からお気に入りを登録しましょう</div>`;
     return;
   }
+  const songs = queue();
+  if(songs.length === 0){
+    grid.innerHTML = `<div class="empty-lib"><div class="big">🎚</div>
+      このジャンルにはまだ曲がありません</div>`;
+    return;
+  }
   grid.innerHTML = '';
-  library.forEach(song=>{
+  songs.forEach(song=>{
     const card = document.createElement('div');
-    card.className = 'card' + (song.id===currentId?' playing':'') + (editMode?' editing':'');
+    card.className = 'card' + (song.id===currentId?' playing':'');
     card.innerHTML = `
       <div class="nowbadge"><span class="eq"><i></i><i></i><i></i></span>再生中</div>
-      <button class="del" data-del="${song.id}" title="削除">✕</button>
+      <button class="edit" data-edit="${song.id}" title="編集">⋯</button>
       <img class="thumb" src="${thumb(song.id)}" loading="lazy" alt=""
            onerror="this.src='https://i.ytimg.com/vi/${song.id}/default.jpg'">
-      <div class="meta"><div class="name">${escapeHtml(song.title || song.id)}</div></div>`;
+      <div class="meta">
+        <div class="name">${escapeHtml(song.title || song.id)}</div>
+        <span class="gtag">${escapeHtml(song.genre || DEFAULT_GENRE)}</span>
+      </div>`;
     card.addEventListener('click', (e)=>{
-      if(e.target.closest('[data-del]')) return;
+      if(e.target.closest('[data-edit]')) return;
       play(song.id);
     });
     grid.appendChild(card);
   });
-  grid.querySelectorAll('[data-del]').forEach(b=>{
-    b.addEventListener('click', ()=> removeSong(b.dataset.del));
+  grid.querySelectorAll('[data-edit]').forEach(b=>{
+    b.addEventListener('click', ()=> openEdit(b.dataset.edit));
   });
 }
 function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -383,29 +494,31 @@ function play(id){
   render();
 }
 
-function currentIndex(){ return library.findIndex(s=>s.id===currentId); }
+function currentIndex(q){ return q.findIndex(s=>s.id===currentId); }
 
 function nextSong(auto=false){
-  if(library.length===0) return;
+  const q = queue();
+  if(q.length===0) return;
   if(prefs.shuffle){ playShuffle(); return; }
-  let i = currentIndex();
-  if(i === -1){ play(library[0].id); return; }
-  if(i === library.length-1){
-    if(prefs.repeat==='all' || !auto){ play(library[0].id); }
+  let i = currentIndex(q);
+  if(i === -1){ play(q[0].id); return; }   // current not in this genre → start at top
+  if(i === q.length-1){
+    if(prefs.repeat==='all' || !auto){ play(q[0].id); }
     // repeat off & auto -> stop
-  } else { play(library[i+1].id); }
+  } else { play(q[i+1].id); }
 }
 function prevSong(){
-  if(library.length===0) return;
+  const q = queue();
+  if(q.length===0) return;
   // if >3s in, restart current
   if(ytReady && player.getCurrentTime && player.getCurrentTime() > 3){ player.seekTo(0); return; }
-  let i = currentIndex();
-  if(i<=0){ play(library[library.length-1].id); }
-  else play(library[i-1].id);
+  let i = currentIndex(q);
+  if(i<=0){ play(q[q.length-1].id); }
+  else play(q[i-1].id);
 }
 function playShuffle(){
   if(shuffleBag.length===0){
-    shuffleBag = library.map(s=>s.id).filter(id=>id!==currentId);
+    shuffleBag = queue().map(s=>s.id).filter(id=>id!==currentId);
     for(let i=shuffleBag.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [shuffleBag[i],shuffleBag[j]]=[shuffleBag[j],shuffleBag[i]]; }
   }
   const id = shuffleBag.shift() || currentId;
@@ -418,7 +531,7 @@ function handleEnded(){
 
 function togglePlay(){
   if(!ytReady || !player.getPlayerState) return;
-  if(currentId===null){ if(library.length) play(library[0].id); return; }
+  if(currentId===null){ const q=queue(); if(q.length) play(q[0].id); return; }
   const st = player.getPlayerState();
   if(st === YT.PlayerState.PLAYING){ player.pauseVideo(); }
   else { player.playVideo(); }
@@ -445,8 +558,37 @@ const pvImg = document.getElementById('pvImg');
 const pvTitle = document.getElementById('pvTitle');
 let pendingId = null, titleAutoFilled = false;
 
+/* Reusable genre picker. chipsEl=chips container, newEl=.gnew wrapper, inputEl=text input, addEl=その追加ボタン */
+function makeGenrePicker(chipsEl, newEl, inputEl, addEl){
+  let value = DEFAULT_GENRE;
+  function renderChips(){
+    let genres = uniqueGenres();
+    if(!genres.includes(DEFAULT_GENRE)) genres = [DEFAULT_GENRE, ...genres];
+    if(value && !genres.includes(value)) genres.push(value);
+    chipsEl.innerHTML='';
+    genres.forEach(g=>{
+      const b=document.createElement('button');
+      b.type='button'; b.className='gchip'+(g===value?' active':''); b.textContent=g;
+      b.addEventListener('click', ()=>{ value=g; newEl.style.display='none'; renderChips(); });
+      chipsEl.appendChild(b);
+    });
+    const add=document.createElement('button');
+    add.type='button'; add.className='gchip add'; add.textContent='＋新規';
+    add.addEventListener('click', ()=>{ newEl.style.display='flex'; inputEl.value=''; setTimeout(()=>inputEl.focus(),50); });
+    chipsEl.appendChild(add);
+  }
+  function commit(){ const v=inputEl.value.trim(); if(v) value=v; newEl.style.display='none'; renderChips(); }
+  addEl.addEventListener('click', commit);
+  inputEl.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); commit(); } });
+  return { get value(){return value;}, set(v){ value=v||DEFAULT_GENRE; newEl.style.display='none'; renderChips(); } };
+}
+const addPicker = makeGenrePicker(
+  document.getElementById('addGChips'), document.getElementById('addGNew'),
+  document.getElementById('addGInput'), document.getElementById('addGAdd'));
+
 function openAdd(){ addOverlay.classList.add('show'); urlInput.value=''; titleInput.value='';
   pendingId=null; titleAutoFilled=false; preview.style.display='none'; addOk.disabled=true;
+  addPicker.set(activeGenre!==ALL ? activeGenre : DEFAULT_GENRE);
   setTimeout(()=>urlInput.focus(), 100); }
 function closeAdd(){ addOverlay.classList.remove('show'); }
 
@@ -474,11 +616,46 @@ titleInput.addEventListener('input', ()=>{ titleAutoFilled=false; });
 addOk.addEventListener('click', ()=>{
   if(!pendingId) return;
   if(library.some(s=>s.id===pendingId)){ toast('もう追加済みです'); closeAdd(); return; }
-  library.push({ id:pendingId, title:(titleInput.value.trim()||pendingId), added:Date.now() });
+  const genre = addPicker.value.trim() || DEFAULT_GENRE;
+  library.push({ id:pendingId, title:(titleInput.value.trim()||pendingId), genre, added:Date.now() });
   shuffleBag = [];
   save(); render(); closeAdd();
   toast('追加しました 🎵');
 });
+
+/* ============ Edit sheet ============ */
+const editOverlay = document.getElementById('editOverlay');
+const editTitle = document.getElementById('editTitle');
+let editingId = null;
+const editPicker = makeGenrePicker(
+  document.getElementById('editGChips'), document.getElementById('editGNew'),
+  document.getElementById('editGInput'), document.getElementById('editGAdd'));
+
+function openEdit(id){
+  const song = library.find(s=>s.id===id); if(!song) return;
+  editingId = id;
+  document.getElementById('editImg').src = thumb(id);
+  document.getElementById('editVid').textContent = song.title || id;
+  editTitle.value = song.title || '';
+  editPicker.set(song.genre || DEFAULT_GENRE);
+  editOverlay.classList.add('show');
+}
+function closeEdit(){ editOverlay.classList.remove('show'); editingId=null; }
+
+document.getElementById('editSave').addEventListener('click', ()=>{
+  const song = library.find(s=>s.id===editingId); if(!song){ closeEdit(); return; }
+  song.title = editTitle.value.trim() || song.id;
+  song.genre = editPicker.value.trim() || DEFAULT_GENRE;
+  shuffleBag = [];
+  save(); render();
+  if(currentId===song.id){ const nt=document.getElementById('nowTitle'); nt.textContent=song.title; }
+  closeEdit(); toast('保存しました');
+});
+document.getElementById('editDelete').addEventListener('click', ()=>{
+  const id = editingId; closeEdit(); removeSong(id);
+});
+document.getElementById('editCancel').addEventListener('click', closeEdit);
+editOverlay.addEventListener('click', e=>{ if(e.target===editOverlay) closeEdit(); });
 
 /* ============ Mode buttons ============ */
 const shuffleBtn = document.getElementById('shuffleBtn');
@@ -501,10 +678,6 @@ repeatBtn.addEventListener('click', ()=>{
 const menuOverlay = document.getElementById('menuOverlay');
 document.getElementById('menuBtn').addEventListener('click', ()=>menuOverlay.classList.add('show'));
 document.getElementById('menuClose').addEventListener('click', ()=>menuOverlay.classList.remove('show'));
-document.getElementById('editModeBtn').addEventListener('click', ()=>{
-  editMode=!editMode; render(); menuOverlay.classList.remove('show');
-  toast(editMode?'削除モード ON（✕で削除）':'削除モード OFF');
-});
 document.getElementById('sortBtn').addEventListener('click', ()=>{
   library.sort((a,b)=> (a.title||'').localeCompare(b.title||'','ja'));
   save(); render(); menuOverlay.classList.remove('show'); toast('名前順に並べ替えました');
@@ -525,7 +698,7 @@ importFile.addEventListener('change', async()=>{
     const arr = JSON.parse(await f.text());
     if(!Array.isArray(arr)) throw 0;
     let added=0;
-    arr.forEach(s=>{ if(s && s.id && !library.some(x=>x.id===s.id)){ library.push({id:s.id,title:s.title||s.id,added:s.added||Date.now()}); added++; } });
+    arr.forEach(s=>{ if(s && s.id && !library.some(x=>x.id===s.id)){ library.push({id:s.id,title:s.title||s.id,genre:s.genre||DEFAULT_GENRE,added:s.added||Date.now()}); added++; } });
     save(); render(); menuOverlay.classList.remove('show');
     toast(`${added}曲を読み込みました`);
   }catch(e){ toast('読み込めませんでした'); }
