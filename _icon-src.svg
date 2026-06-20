@@ -1,0 +1,45 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff5a8a"/>
+      <stop offset="0.5" stop-color="#ffcb6b"/>
+      <stop offset="1" stop-color="#5ad1ff"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.46" r="0.55">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a1d2b"/>
+      <stop offset="1" stop-color="#0b0c12"/>
+    </linearGradient>
+    <filter id="ds" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000000" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+
+  <!-- background -->
+  <rect width="1024" height="1024" rx="0" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+
+  <!-- vinyl-ish disc behind the note (jukebox vibe) -->
+  <g opacity="0.9">
+    <circle cx="512" cy="512" r="312" fill="url(#disc)"/>
+    <circle cx="512" cy="512" r="312" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="2"/>
+    <circle cx="512" cy="512" r="256" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="2"/>
+    <circle cx="512" cy="512" r="206" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="2"/>
+  </g>
+
+  <!-- beamed eighth notes -->
+  <g fill="#ffffff" filter="url(#ds)">
+    <!-- beams -->
+    <path d="M392 372 L688 326 L688 392 L392 438 Z"/>
+    <path d="M392 462 L688 416 L688 470 L392 516 Z"/>
+    <!-- stems -->
+    <rect x="392" y="402" width="26" height="286" rx="6"/>
+    <rect x="662" y="356" width="26" height="300" rx="6"/>
+    <!-- note heads -->
+    <ellipse cx="372" cy="690" rx="62" ry="48" transform="rotate(-22 372 690)"/>
+    <ellipse cx="642" cy="658" rx="62" ry="48" transform="rotate(-22 642 658)"/>
+  </g>
+</svg>

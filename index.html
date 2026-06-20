@@ -7,6 +7,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b0c12">
 <title>My Jukebox</title>
+
+<!-- ===== PWA設定（ホーム画面アイコン対応） ===== -->
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Jukebox">
+<!-- 検索エンジン除外（個人用ツール） -->
+<meta name="robots" content="noindex, nofollow, noarchive">
+
 <style>
   :root{
     --bg:#0b0c12; --bg2:#13151f; --panel:#1a1d2b; --panel2:#222637;
