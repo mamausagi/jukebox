@@ -49,10 +49,20 @@
 
   /* ---- Main split ---- */
   main{flex:1; display:flex; min-height:0; gap:16px; padding:8px 20px 14px;}
-  @media (max-width:820px){ main{flex-direction:column; padding:8px 12px 12px;} }
+  @media (max-width:820px){
+    main{flex-direction:column; padding:8px 12px 12px;}
+    /* 縦画面ではプレーヤーは自然な高さで上部固定、曲リストに残り全高を割り当て。
+       詳細度を上げて後続の .stage / .library 定義に勝たせる */
+    main>.stage{flex:0 0 auto;}
+    main>.library{flex:1 1 auto;}
+    /* プレーヤーは高さ上限つき＆中央寄せ。全幅16:9だと縦画面で画面を食いすぎるため、
+       min() で「全幅時の高さ」と「画面の36%」の小さい方に制限し、残りをリストへ。 */
+    main>.stage .screen{ width:auto; height:min(36vh, calc((100vw - 24px) * 0.5625));
+      max-width:100%; aspect-ratio:16/9; margin-left:auto; margin-right:auto; }
+  }
 
   /* ---- Player ---- */
-  .stage{flex:1.25; display:flex; flex-direction:column; min-width:0; min-height:0;}
+  .stage{flex:1.25; display:flex; flex-direction:column; justify-content:center; min-width:0; min-height:0;}
   .screen{position:relative; width:100%; aspect-ratio:16/9; background:#000;
     border-radius:var(--radius); overflow:hidden; border:1px solid var(--line);
     box-shadow:0 20px 60px rgba(0,0,0,.5);}
@@ -74,7 +84,7 @@
   .nowtitle.empty{color:var(--sub); font-weight:600;}
 
   /* ---- Transport ---- */
-  .transport{display:flex; align-items:center; justify-content:center; gap:10px; margin-top:auto; padding-top:6px;}
+  .transport{display:flex; align-items:center; justify-content:center; gap:10px; margin-top:18px; padding-top:6px;}
   .tbtn{background:var(--panel); border:1px solid var(--line); color:var(--txt);
     border-radius:50%; width:58px; height:58px; font-size:24px; cursor:pointer;
     display:flex; align-items:center; justify-content:center;}
@@ -97,8 +107,10 @@
   .addbtn{background:linear-gradient(135deg,var(--accent2),#7af0c8); color:#04212b;
     border:none; border-radius:12px; padding:10px 16px; font-weight:800; font-size:15px; cursor:pointer;}
   .addbtn:active{transform:scale(.95);}
-  .grid{flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;
-    display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  /* scroller is a plain block; the grid grows to its natural height inside it
+     (prevents grid rows from collapsing when the area is height-constrained) */
+  .gridwrap{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
     gap:14px; padding:16px; align-content:start;}
   .card{position:relative; cursor:pointer; border-radius:14px; overflow:hidden;
     background:var(--panel); border:1px solid var(--line); transition:transform .12s;}
@@ -226,7 +238,9 @@
         <button class="addbtn" id="addBtn">＋ 追加</button>
       </div>
       <div class="tabs" id="tabs"></div>
-      <div class="grid" id="grid"></div>
+      <div class="gridwrap" id="gridwrap">
+        <div class="grid" id="grid"></div>
+      </div>
     </section>
   </main>
 </div>
