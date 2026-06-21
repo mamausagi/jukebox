@@ -123,6 +123,12 @@
   .card .nowbadge{position:absolute; top:8px; left:8px; background:var(--accent); color:#fff;
     font-size:11px; font-weight:800; padding:3px 8px; border-radius:20px; display:none; align-items:center; gap:4px;}
   .card.playing .nowbadge{display:flex;}
+  /* badge label reflects real playback state (default = not playing) */
+  .nowbadge .lbl-play{display:none;} .nowbadge .lbl-stop{display:inline;}
+  body.playing .nowbadge .lbl-play{display:inline;} body.playing .nowbadge .lbl-stop{display:none;}
+  /* when paused/stopped the current card stays highlighted but the badge goes muted */
+  body:not(.playing) .card.playing .nowbadge{background:var(--panel2); color:var(--sub);}
+  body:not(.playing) .card.playing .eq i{background:var(--sub);}
   .card .del{position:absolute; top:6px; right:6px; width:30px; height:30px; border-radius:50%;
     background:rgba(0,0,0,.55); color:#fff; border:none; font-size:15px; cursor:pointer;
     display:none; align-items:center; justify-content:center; backdrop-filter:blur(4px);}
@@ -130,9 +136,10 @@
   .empty-lib{grid-column:1/-1; text-align:center; color:var(--sub); padding:60px 20px; line-height:1.8;}
   .empty-lib .big{font-size:48px; margin-bottom:8px;}
 
-  /* equalizer animation on playing badge */
+  /* equalizer animation on playing badge — only animates while actually playing */
   .eq{display:inline-flex; gap:2px; align-items:flex-end; height:12px;}
-  .eq i{width:3px; background:#fff; border-radius:2px; animation:eq .9s ease-in-out infinite;}
+  .eq i{width:3px; background:#fff; border-radius:2px; animation:eq .9s ease-in-out infinite; animation-play-state:paused;}
+  body.playing .eq i{animation-play-state:running;}
   .eq i:nth-child(2){animation-delay:.2s;} .eq i:nth-child(3){animation-delay:.4s;}
   @keyframes eq{0%,100%{height:4px;}50%{height:12px;}}
 
@@ -414,7 +421,7 @@ function render(){
     const card = document.createElement('div');
     card.className = 'card' + (song.id===currentId?' playing':'');
     card.innerHTML = `
-      <div class="nowbadge"><span class="eq"><i></i><i></i><i></i></span>再生中</div>
+      <div class="nowbadge"><span class="eq"><i></i><i></i><i></i></span><span class="lbl-play">再生中</span><span class="lbl-stop">停止中</span></div>
       <button class="edit" data-edit="${song.id}" title="編集">⋯</button>
       <img class="thumb" src="${thumb(song.id)}" loading="lazy" alt=""
            onerror="this.src='https://i.ytimg.com/vi/${song.id}/default.jpg'">
@@ -550,7 +557,10 @@ function togglePlay(){
   if(st === YT.PlayerState.PLAYING){ player.pauseVideo(); }
   else { player.playVideo(); }
 }
-function updatePlayBtn(){ document.getElementById('playBtn').textContent = isPlaying ? '⏸' : '▶'; }
+function updatePlayBtn(){
+  document.getElementById('playBtn').textContent = isPlaying ? '⏸' : '▶';
+  document.body.classList.toggle('playing', isPlaying); // drives the badge/equalizer state
+}
 
 /* ============ Add / Remove ============ */
 function removeSong(id){
