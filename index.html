@@ -42,9 +42,12 @@
     -webkit-background-clip:text; background-clip:text; color:transparent;}
   .logo .ico{filter:none; -webkit-text-fill-color:initial; margin-right:6px;}
   header .spacer{flex:1;}
-  .hbtn{background:var(--panel); border:1px solid var(--line); color:var(--txt);
+  .hbtn{position:relative; background:var(--panel); border:1px solid var(--line); color:var(--txt);
     border-radius:12px; padding:10px 14px; font-size:15px; font-weight:600;
     cursor:pointer; display:flex; align-items:center; gap:6px;}
+  /* バックアップ推奨バッジ（30日以上未バックアップ＋変更あり） */
+  .hbtn.nag::after{content:''; position:absolute; top:5px; right:5px; width:9px; height:9px;
+    border-radius:50%; background:var(--accent); box-shadow:0 0 6px rgba(255,90,138,.8);}
   .hbtn:active{transform:scale(.96); background:var(--panel2);}
 
   /* ---- Main split ---- */
@@ -129,10 +132,6 @@
   /* when paused/stopped the current card stays highlighted but the badge goes muted */
   body:not(.playing) .card.playing .nowbadge{background:var(--panel2); color:var(--sub);}
   body:not(.playing) .card.playing .eq i{background:var(--sub);}
-  .card .del{position:absolute; top:6px; right:6px; width:30px; height:30px; border-radius:50%;
-    background:rgba(0,0,0,.55); color:#fff; border:none; font-size:15px; cursor:pointer;
-    display:none; align-items:center; justify-content:center; backdrop-filter:blur(4px);}
-  .card:hover .del, .card.editing .del{display:flex;}
   .empty-lib{grid-column:1/-1; text-align:center; color:var(--sub); padding:60px 20px; line-height:1.8;}
   .empty-lib .big{font-size:48px; margin-bottom:8px;}
 
@@ -290,6 +289,7 @@
   <div class="modal">
     <h2>メニュー</h2>
     <p class="hint">ライブラリは端末に保存されます。バックアップやiPadへの移行に書き出し/読み込みを使えます。</p>
+    <p class="hint" id="backupHint" style="display:none; color:var(--gold);">📌 前回のバックアップから30日以上経ち、曲の追加・変更があります。書き出しをおすすめします。</p>
     <div class="menu-row">
       <button id="exportBtn">⬇️ 書き出し（バックアップ）</button>
       <button id="importBtn">⬆️ 読み込み</button>
@@ -345,12 +345,35 @@ let prefs   = load(PREF_KEY, {shuffle:false, repeat:'all'}); // repeat: 'off'|'a
 let player = null, ytReady = false, currentId = null, isPlaying = false;
 let activeGenre = ALL;
 let shuffleBag = [];
+let playHistory = [];   // シャッフル時の「前へ」用の再生履歴
+const VALID_ID = /^[\w-]{11}$/;
 
-// migrate: every song must have a genre
+// migrate: every song must have a genre / 不正IDの曲は除外（インポート経由の混入対策）
+library = library.filter(s=>s && typeof s.id==='string' && VALID_ID.test(s.id));
 library.forEach(s=>{ if(!s.genre) s.genre = DEFAULT_GENRE; });
 
 function load(k, def){ try{ return JSON.parse(localStorage.getItem(k)) ?? def; }catch(e){ return def; } }
-function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(library)); localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); }
+function save(libChanged){
+  if(libChanged) prefs.lastLibChange = Date.now();
+  try{
+    localStorage.setItem(STORE_KEY, JSON.stringify(library));
+    localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+  }catch(e){ toast('⚠️ 保存できませんでした（端末の空き容量を確認してください）'); }
+  updateBackupBadge();
+}
+
+/* バックアップ推奨: ライブラリに変更があり、最終書き出しから30日以上経過 */
+const BACKUP_NAG_MS = 30*24*60*60*1000;
+function backupDue(){
+  return library.length >= 3
+    && (prefs.lastLibChange||0) > (prefs.lastExport||0)
+    && Date.now() - (prefs.lastExport||0) > BACKUP_NAG_MS;
+}
+function updateBackupBadge(){
+  document.getElementById('menuBtn').classList.toggle('nag', backupDue());
+  const h = document.getElementById('backupHint');
+  if(h) h.style.display = backupDue() ? 'block' : 'none';
+}
 
 // genres present in library, in first-seen order
 function uniqueGenres(){ const seen=[]; library.forEach(s=>{ const g=s.genre||DEFAULT_GENRE; if(!seen.includes(g)) seen.push(g); }); return seen; }
@@ -420,11 +443,12 @@ function render(){
   songs.forEach(song=>{
     const card = document.createElement('div');
     card.className = 'card' + (song.id===currentId?' playing':'');
+    card.dataset.id = song.id;
     card.innerHTML = `
       <div class="nowbadge"><span class="eq"><i></i><i></i><i></i></span><span class="lbl-play">再生中</span><span class="lbl-stop">停止中</span></div>
       <button class="edit" data-edit="${song.id}" title="編集">⋯</button>
       <img class="thumb" src="${thumb(song.id)}" loading="lazy" alt=""
-           onerror="this.src='https://i.ytimg.com/vi/${song.id}/default.jpg'">
+           onerror="this.onerror=null;this.src='https://i.ytimg.com/vi/${song.id}/default.jpg'">
       <div class="meta">
         <div class="name">${escapeHtml(song.title || song.id)}</div>
         <span class="gtag">${escapeHtml(song.genre || DEFAULT_GENRE)}</span>
@@ -455,7 +479,8 @@ function onYouTubeIframeAPIReady(){
     host: 'https://www.youtube.com',
     playerVars: pv,
     events:{
-      onReady:()=>{ ytReady=true; },
+      // API準備前に曲がタップされていたら、ここで読み込み直す（黒画面のまま放置しない）
+      onReady:()=>{ ytReady=true; if(currentId) player.loadVideoById(currentId); },
       onStateChange:onState,
       onError:onPlayerError
     }
@@ -467,7 +492,6 @@ window.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
    101/150=embedding disabled by owner, 153=config/origin error */
 let errTimer = null;
 function onPlayerError(e){
-  const song = library.find(s=>s.id===currentId);
   const errBox = document.getElementById('errBox');
   const watchUrl = currentId ? `https://www.youtube.com/watch?v=${currentId}` : '#';
   let msg;
@@ -501,9 +525,13 @@ function onState(e){
   updatePlayBtn();
 }
 
-function play(id){
+function play(id, fromHistory=false){
   const song = library.find(s=>s.id===id);
   if(!song) return;
+  if(!fromHistory && currentId && currentId!==id){
+    playHistory.push(currentId);
+    if(playHistory.length>50) playHistory.shift();
+  }
   currentId = id;
   hideErr();
   document.getElementById('placeholder').style.display='none';
@@ -512,7 +540,10 @@ function play(id){
   }
   const nt = document.getElementById('nowTitle');
   nt.textContent = song.title || id; nt.classList.remove('empty');
-  render();
+  markPlaying(); // 全再描画するとリストのスクロール位置が飛ぶため、クラス付け替えのみ
+}
+function markPlaying(){
+  grid.querySelectorAll('.card').forEach(c=>c.classList.toggle('playing', c.dataset.id===currentId));
 }
 
 function currentIndex(q){ return q.findIndex(s=>s.id===currentId); }
@@ -533,6 +564,8 @@ function prevSong(){
   if(q.length===0) return;
   // if >3s in, restart current
   if(ytReady && player.getCurrentTime && player.getCurrentTime() > 3){ player.seekTo(0); return; }
+  // シャッフル中は実際に再生した順で戻る
+  if(prefs.shuffle && playHistory.length){ play(playHistory.pop(), true); return; }
   let i = currentIndex(q);
   if(i<=0){ play(q[q.length-1].id); }
   else play(q[i-1].id);
@@ -568,8 +601,8 @@ function removeSong(id){
   if(!confirm(`「${song?song.title:''}」を削除しますか？`)) return;
   library = library.filter(s=>s.id!==id);
   if(currentId===id) currentId=null;
-  shuffleBag = [];
-  save(); render();
+  shuffleBag = []; playHistory = playHistory.filter(h=>h!==id);
+  save(true); render();
   toast('削除しました');
 }
 
@@ -628,6 +661,7 @@ urlInput.addEventListener('input', ()=>{
     clearTimeout(titleTimer);
     titleTimer = setTimeout(async()=>{
       const t = await fetchTitle(id);
+      if(pendingId !== id) return; // 取得中にURLが貼り替えられたら古い結果は捨てる
       pvTitle.textContent = t || '(タイトル取得できず — 手入力してください)';
       if(t && (titleInput.value==='' || titleAutoFilled)){ titleInput.value = t; titleAutoFilled=true; }
     }, 250);
@@ -643,7 +677,7 @@ addOk.addEventListener('click', ()=>{
   const genre = addPicker.value.trim() || DEFAULT_GENRE;
   library.push({ id:pendingId, title:(titleInput.value.trim()||pendingId), genre, added:Date.now() });
   shuffleBag = [];
-  save(); render(); closeAdd();
+  save(true); render(); closeAdd();
   toast('追加しました 🎵');
 });
 
@@ -671,7 +705,7 @@ document.getElementById('editSave').addEventListener('click', ()=>{
   song.title = editTitle.value.trim() || song.id;
   song.genre = editPicker.value.trim() || DEFAULT_GENRE;
   shuffleBag = [];
-  save(); render();
+  save(true); render();
   if(currentId===song.id){ const nt=document.getElementById('nowTitle'); nt.textContent=song.title; }
   closeEdit(); toast('保存しました');
 });
@@ -704,14 +738,18 @@ document.getElementById('menuBtn').addEventListener('click', ()=>menuOverlay.cla
 document.getElementById('menuClose').addEventListener('click', ()=>menuOverlay.classList.remove('show'));
 document.getElementById('sortBtn').addEventListener('click', ()=>{
   library.sort((a,b)=> (a.title||'').localeCompare(b.title||'','ja'));
-  save(); render(); menuOverlay.classList.remove('show'); toast('名前順に並べ替えました');
+  save(true); render(); menuOverlay.classList.remove('show'); toast('名前順に並べ替えました');
 });
 document.getElementById('exportBtn').addEventListener('click', ()=>{
-  const blob = new Blob([JSON.stringify(library,null,2)], {type:'application/json'});
+  // 新形式: ライブラリ＋設定を丸ごと。読み込みは旧形式（配列のみ）にも対応
+  const data = { app:'jukebox', version:1, exported:new Date().toISOString(),
+    prefs:{ shuffle:prefs.shuffle, repeat:prefs.repeat }, library };
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `jukebox-backup-${new Date().toISOString().slice(0,10)}.json`;
   a.click(); URL.revokeObjectURL(a.href);
+  prefs.lastExport = Date.now(); save();
   toast('バックアップを書き出しました');
 });
 const importFile = document.getElementById('importFile');
@@ -719,11 +757,26 @@ document.getElementById('importBtn').addEventListener('click', ()=>importFile.cl
 importFile.addEventListener('change', async()=>{
   const f = importFile.files[0]; if(!f) return;
   try{
-    const arr = JSON.parse(await f.text());
-    if(!Array.isArray(arr)) throw 0;
+    const data = JSON.parse(await f.text());
+    // 新形式 {library:[...], prefs:{...}} と旧形式（配列そのもの）の両対応
+    const arr = Array.isArray(data) ? data
+              : (data && Array.isArray(data.library)) ? data.library : null;
+    if(!arr) throw 0;
     let added=0;
-    arr.forEach(s=>{ if(s && s.id && !library.some(x=>x.id===s.id)){ library.push({id:s.id,title:s.title||s.id,genre:s.genre||DEFAULT_GENRE,added:s.added||Date.now()}); added++; } });
-    save(); render(); menuOverlay.classList.remove('show');
+    arr.forEach(s=>{
+      // IDは11文字の動画ID形式のみ受け入れる（innerHTMLへ入るため必須の検証）
+      if(s && typeof s.id==='string' && VALID_ID.test(s.id) && !library.some(x=>x.id===s.id)){
+        library.push({ id:s.id, title:String(s.title||s.id), genre:String(s.genre||DEFAULT_GENRE), added:s.added||Date.now() });
+        added++;
+      }
+    });
+    if(!Array.isArray(data) && data.prefs){
+      if(typeof data.prefs.shuffle==='boolean') prefs.shuffle = data.prefs.shuffle;
+      if(['off','all','one'].includes(data.prefs.repeat)) prefs.repeat = data.prefs.repeat;
+      syncModes();
+    }
+    shuffleBag = [];
+    save(true); render(); menuOverlay.classList.remove('show');
     toast(`${added}曲を読み込みました`);
   }catch(e){ toast('読み込めませんでした'); }
   importFile.value='';
@@ -744,7 +797,13 @@ function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),1800); }
 
 /* ============ Init ============ */
-syncModes(); render();
+syncModes(); render(); updateBackupBadge();
+// iOSのストレージ自動削除からライブラリを守る（可能な環境でのみ有効）
+if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); }
+// オフラインでもアプリ自体は開けるように（再生は通信が必要）
+if('serviceWorker' in navigator && location.protocol !== 'file:'){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
 const tag = document.createElement('script');
 tag.src = 'https://www.youtube.com/iframe_api';
 document.head.appendChild(tag);
